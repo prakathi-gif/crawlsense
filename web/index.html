@@ -236,6 +236,7 @@
 </section>
 
 <section id="pages" hidden>
+  <div id="tracker">
   <h2>Your own pages</h2>
   <p class="lead">Add addresses, then check them now and again. CrawlSense stores a fingerprint of the visible text each time and ranks which page to fetch next.</p>
   <form id="addForm" class="controls">
@@ -249,6 +250,7 @@
     <span id="checkStatus" role="status"></span>
   </div>
   <div id="pageList"></div>
+  </div>
 
   <h3>Test on a recording</h3>
   <p class="note">Replays saved snapshots and measures how fresh each scheduler would have kept them. Record your own with <code>python collect.py --every 60</code> for a few days. The sample file is made up by the simulator.</p>

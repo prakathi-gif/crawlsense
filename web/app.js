@@ -283,6 +283,10 @@ $("metric").onclick = e => {
 
 /* ---------- my pages ---------- */
 async function loadPages() {
+  if ((await api("/api/mode")).public) {
+    $("tracker").innerHTML = "<h2>Your own pages</h2><p class='lead'>Tracking websites is switched off on this public demo. Run CrawlSense on your own computer to use it. You can still test a recording below.</p>";
+    return;
+  }
   const d = await api("/api/pages?budget=" + ($("perCheck").value || 3));
   const card = (url, tag, go, body) => `<div class="pagecard"><header><span class="tag ${go ? "go" : ""}">${tag}</span>
     <strong>${esc(url)}</strong><button type="button" data-remove="${esc(url)}">Remove</button></header>${body}</div>`;

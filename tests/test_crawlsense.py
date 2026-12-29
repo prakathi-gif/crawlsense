@@ -152,6 +152,38 @@ def test_every_scheduler_runs_on_recorded_pages(models, tmp_path):
             assert len(ep.step()[1]) == 1
 
 
+def test_numpy_network_matches_pytorch(models):
+    pytest.importorskip("torch")
+    from crawlsense.store import load_for_training
+    states = np.random.default_rng(0).normal(size=(500, 9)).astype(np.float32)
+    np.testing.assert_allclose(models.qnet.advantage(states),
+                               load_for_training("dqn").advantage(states), atol=1e-5)
+
+
+def test_shapley_values_match_the_shap_library(models):
+    import shap
+    _, explainer = server.shared()
+    bg = explainer.bg["state"]
+    pages = np.random.default_rng(1).permutation(bg)[:3] + 0.1
+    for page in pages:
+        def f(z):
+            return models.qnet.advantage(np.column_stack([z, np.full(len(z), page[-1])]))
+        masker = shap.maskers.Independent(bg[:, :-1], max_samples=len(bg))
+        theirs = shap.explainers.Exact(f, masker)(page[None, :-1], silent=True).values[0]
+        np.testing.assert_allclose(explainer.decision(page)[0], theirs, atol=1e-5)
+
+
+def test_public_demo_cannot_fetch_or_change_anything(models, monkeypatch):
+    monkeypatch.setitem(server.app.config, "PUBLIC", True)
+    c = server.app.test_client()
+    demo = {"headers": {"Host": "demo.example"}}
+    assert c.get("/", **demo).status_code == 200
+    assert c.get("/api/mode", **demo).get_json() == {"public": True}
+    assert c.get("/api/pages", **demo).status_code == 403
+    for path in ("/api/pages", "/api/pages/remove", "/api/pages/check"):
+        assert c.post(path, json={"url": "http://127.0.0.1/"}, **demo).status_code == 403
+
+
 def test_replay_of_the_sample_recording(models):
     out = replay.evaluate(models, collector.read_csv(DATA / "sample_recording.csv"))
     assert out["pages"] == 24

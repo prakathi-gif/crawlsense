@@ -1,7 +1,7 @@
 """Schedulers. Each one picks at most `budget` pages to fetch this hour."""
 import numpy as np
 
-from .dqn import PRICE_MAX, PRICE_MIN, build_state
+from .state import PRICE_MAX, PRICE_MIN, build_state
 
 
 def top(score, budget):

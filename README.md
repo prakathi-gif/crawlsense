@@ -17,9 +17,11 @@ The dashboard opens at http://127.0.0.1:8000. Trained models are included, so no
 training is needed. On Linux, `pip` downloads the large GPU build of PyTorch by
 default; a GPU is not needed.
 
+To only look at the dashboard, `pip install -r requirements-run.txt` is enough
+and skips PyTorch, which is needed for training and for all the tests.
+
 If Windows says "An Application Control policy has blocked this file" for torch,
-the newest release may not be trusted yet. An older one can work:
-`pip install torch==2.14.0`.
+use `requirements-run.txt`, or try an older one: `pip install torch==2.14.0`.
 
 | Screen | What you can do |
 |---|---|
@@ -33,6 +35,18 @@ the newest release may not be trusted yet. An older one can work:
 | Real test | How every scheduler did on real Wikipedia edits, with uncertainty ranges |
 | My pages | Track real addresses, see which to fetch next, replay a recording |
 | How it works | Short explanation and limits |
+
+## Put it online
+
+The `Dockerfile` runs the dashboard on port 7860 in public mode, where tracking
+websites is switched off so that visitors cannot make the server fetch pages.
+
+    docker build -t crawlsense .
+    docker run -p 7860:7860 crawlsense      # then open http://127.0.0.1:7860
+
+On [Render](https://render.com), choose New > Blueprint and pick this repository:
+`render.yaml` holds the settings. The free plan sleeps when unused, so the first
+visit after a while takes a minute or more.
 
 ## Results (simulator)
 
@@ -123,13 +137,14 @@ counter will look changed on every fetch.
 ## Retrain and test
 
     python train.py          # about 5 minutes; rewrites models/ and results/
-    python -m pytest         # 19 tests
+    python -m pytest         # 22 tests
 
 ## Files
 
     crawlsense/sim.py         simulated pages: steady, bursty, periodic
     crawlsense/history.py     observations and features (yes/no change only)
     crawlsense/predictor.py   component A
+    crawlsense/state.py       network input, and running a trained network
     crawlsense/dqn.py         network and replay memory
     crawlsense/trainer.py     Double DQN training
     crawlsense/policies.py    DQN and baseline schedulers

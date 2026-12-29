@@ -6,27 +6,9 @@ import numpy as np
 import torch
 from torch import nn
 
-STATE = ["p_change", "change_rate", "hours_since_crawl", "importance",
-         "changed_last_visit", "recent_change_share", "same_site_changes",
-         "hours_since_seen_change", "crawl_price"]
-PRICE_MIN, PRICE_MAX = 0.02, 10.0
+from .state import STATE
+
 torch.set_num_threads(1)
-
-
-def build_state(X, p_change, importance, price, use_predictor=True):
-    """Assemble the network input from the feature matrix of `History.features`."""
-    n = len(X)
-    return np.column_stack([
-        p_change if use_predictor else np.zeros(n),
-        (X[:, 3] + 4) / 3,
-        X[:, 0] / 4,
-        np.log(importance),
-        X[:, 5],
-        X[:, 6],
-        X[:, 10],
-        X[:, 9] / 5,
-        (np.log(np.broadcast_to(price, n)) + 1.5) / 1.5,
-    ]).astype(np.float32)
 
 
 class QNet(nn.Module):

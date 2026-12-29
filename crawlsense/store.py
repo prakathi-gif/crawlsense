@@ -3,26 +3,35 @@ import json
 from pathlib import Path
 
 import joblib
-import torch
+import numpy as np
 
 from . import policies
-from .dqn import QNet
+from .state import TrainedQNet
 
 ROOT = Path(__file__).resolve().parent.parent
 MODELS, RESULTS, DATA = ROOT / "models", ROOT / "results", ROOT / "data"
 
 
+def save_qnet(qnet, name):
+    """The .pt file is for further training, the .npz file for running."""
+    import torch
+    torch.save(qnet.state_dict(), MODELS / f"{name}.pt")
+    np.savez(MODELS / f"{name}.npz", **{k: v.numpy() for k, v in qnet.state_dict().items()})
+
+
+def load_for_training(name):
+    import torch
+    from .dqn import QNet
+    net = QNet()
+    net.load_state_dict(torch.load(MODELS / f"{name}.pt", weights_only=True))
+    return net.eval()
+
+
 def save(predictor, qnet, qnet_np):
     MODELS.mkdir(exist_ok=True)
     joblib.dump(predictor, MODELS / "predictor.joblib", compress=3)
-    torch.save(qnet.state_dict(), MODELS / "dqn.pt")
-    torch.save(qnet_np.state_dict(), MODELS / "dqn_no_predictor.pt")
-
-
-def _qnet(name):
-    net = QNet()
-    net.load_state_dict(torch.load(MODELS / name, weights_only=True))
-    return net.eval()
+    save_qnet(qnet, "dqn")
+    save_qnet(qnet_np, "dqn_no_predictor")
 
 
 class Models:
@@ -30,8 +39,8 @@ class Models:
         if not (MODELS / "predictor.joblib").exists():
             raise SystemExit("No trained models found. Run:  python train.py")
         self.predictor = joblib.load(MODELS / "predictor.joblib")
-        self.qnet = _qnet("dqn.pt")
-        self.qnet_np = _qnet("dqn_no_predictor.pt")
+        self.qnet = TrainedQNet(MODELS / "dqn.npz")
+        self.qnet_np = TrainedQNet(MODELS / "dqn_no_predictor.npz")
 
     def policy(self, key):
         return {

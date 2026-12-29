@@ -1,0 +1,7 @@
+# enough to run the dashboard; training also needs requirements.txt
+numpy>=2.0,<2.3
+scikit-learn==1.7.2
+shap==0.49.1
+flask>=3.0
+joblib>=1.3
+waitress==3.0.2

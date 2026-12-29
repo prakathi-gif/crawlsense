@@ -14,12 +14,11 @@ import time
 
 import joblib
 import numpy as np
-import torch
 from sklearn.ensemble import GradientBoostingClassifier
 
 from crawlsense import evaluate, policies, predictor, recorded, trainer
 from crawlsense.runner import WARMUP, Episode
-from crawlsense.store import MODELS, RESULTS, Models
+from crawlsense.store import MODELS, RESULTS, Models, load_for_training, save_qnet
 
 BUDGETS = [2, 4, 8, 16, 24, 32, 48]  # crawls per hour, for 320 pages
 SHOWN = 8                            # the budget used for the detailed breakdown
@@ -32,7 +31,7 @@ def real_visits(data, start, seeds):
     return np.vstack([p[0] for p in parts]), np.concatenate([p[1] for p in parts])
 
 
-def adapt(models, data):
+def adapt(data):
     """Refit the predictor and continue training the DQN on days 1-30 only."""
     X, y = real_visits(data, 0, range(1, 7))
     model = GradientBoostingClassifier(n_estimators=150, max_depth=4, learning_rate=0.08,
@@ -41,7 +40,7 @@ def adapt(models, data):
     last_start = recorded.TRAIN_HOURS - hours
     qnet, curve = trainer.train(
         model, episodes=25, hours=hours, n=data["version"].shape[1], lr=3e-4,
-        start_from=models.qnet,
+        start_from=load_for_training("dqn"),
         make_web=lambda rng: recorded.RecordedWeb(data, int(rng.integers(0, last_start + 1))))
     return model, qnet, curve
 
@@ -82,9 +81,9 @@ def main():
     data = recorded.load()
     models = Models()
     print("1/3  Adapting to real pages (days 1-30)")
-    model, qnet, curve = adapt(models, data)
+    model, qnet, curve = adapt(data)
     joblib.dump(model, MODELS / "predictor_real.joblib", compress=3)
-    torch.save(qnet.state_dict(), MODELS / "dqn_real.pt")
+    save_qnet(qnet, "dqn_real")
 
     print("2/3  Testing the change predictor (days 31-60)")
     X, y = real_visits(data, recorded.TRAIN_HOURS, (101, 102))

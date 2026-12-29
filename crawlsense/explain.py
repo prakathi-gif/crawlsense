@@ -1,12 +1,28 @@
 """Component C: SHAP explanations for the predictor and the DQN (P8, P9)."""
+from itertools import product
+from math import factorial
+
 import numpy as np
 import shap
 
-from .dqn import STATE
+from .state import STATE
 from .history import FEATURES, LABELS
 from .runner import Episode
 
 SHOWN = STATE[:-1]  # the price is the same for every page, so it explains nothing
+
+SUBSETS = np.array(list(product([False, True], repeat=len(SHOWN))))
+
+
+def _shapley_weights():
+    """Row i turns the scores of all subsets into the Shapley value of input i."""
+    k, size = len(SHOWN), SUBSETS.sum(axis=1)
+    with_i = np.array([factorial(max(n - 1, 0)) * factorial(k - n) / factorial(k) for n in size])
+    without = np.array([factorial(n) * factorial(max(k - n - 1, 0)) / factorial(k) for n in size])
+    return np.where(SUBSETS.T, with_i, -without)
+
+
+WEIGHTS = _shapley_weights()
 
 
 def background(qnet_policy, seed=321, size=64):
@@ -25,21 +41,18 @@ class Explainer:
         self.tree = shap.TreeExplainer(predictor)
 
     def decision(self, states):
-        """Shapley value of each input for Q(crawl) - Q(skip), computed exactly."""
-        states = np.atleast_2d(states)
-        k = len(SHOWN)
-        out = []
-        for row in states:
-            price = row[-1]
-            ref = self.bg["state"][:, :k].copy()
+        """Shapley value of each input for Q(crawl) - Q(skip), computed exactly.
 
-            def f(z, price=price):
-                full = np.column_stack([z, np.full(len(z), price)])
-                return self.qnet.advantage(full)
-
-            masker = shap.maskers.Independent(ref, max_samples=len(ref))
-            values = shap.explainers.Exact(f, masker)(row[None, :k], silent=True)
-            out.append(values.values[0])
+        With 8 inputs there are only 256 subsets, so all of them are tried: known
+        inputs come from the page, the others from each background page in turn.
+        This equals shap.explainers.Exact (see the tests) without its slow start.
+        """
+        ref, out = self.bg["state"], []
+        for row in np.atleast_2d(states):
+            mixed = np.where(SUBSETS[:, None, :], row[:-1], ref[None, :, :-1])
+            full = np.concatenate([mixed, np.full(mixed.shape[:2] + (1,), row[-1])], axis=2)
+            score = self.qnet.advantage(full.reshape(-1, full.shape[2]))
+            out.append(WEIGHTS @ score.reshape(len(SUBSETS), len(ref)).mean(axis=1))
         return np.array(out)
 
     def prediction(self, X):

@@ -1,4 +1,5 @@
 """Small local web server behind the dashboard."""
+import os
 import threading
 from collections import OrderedDict
 from functools import lru_cache
@@ -8,17 +9,21 @@ import joblib
 from flask import Flask, jsonify, request, send_from_directory
 
 from . import collector, explain, insights, replay
-from .dqn import PRICE_MAX, PRICE_MIN
 from .runner import Episode
 from .sim import KINDS
+from .state import PRICE_MAX, PRICE_MIN
 from .store import DATA, MODELS, POLICY_KEYS, ROOT, Models, read_results
 
 PAGES, SHOW, HOURS = 400, 18, 168
 SNAPSHOTS = DATA / "snapshots.csv"
 
 app = Flask(__name__, static_folder=None)
+app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
+# On a public address nobody may make this server fetch pages or change its files.
+app.config["PUBLIC"] = os.environ.get("CRAWLSENSE_PUBLIC") == "1"
 _lock = threading.Lock()  # models keep per-run state; serve one job at a time
 _runs = OrderedDict()
+WARM = MODELS / "warm.joblib"  # the opening runs, worked out beforehand for slow servers
 
 
 @lru_cache(maxsize=1)
@@ -51,7 +56,10 @@ def bad(err):
 @app.before_request
 def local_only():
     """Refuse other websites that try to drive this local app from your browser."""
-    if request.host.split(":")[0] not in ("127.0.0.1", "localhost"):
+    if app.config["PUBLIC"]:
+        if request.path.startswith("/api/pages"):
+            return jsonify(error="Tracking pages is switched off on the public demo."), 403
+    elif request.host.split(":")[0] not in ("127.0.0.1", "localhost"):
         return jsonify(error="Open the dashboard at http://127.0.0.1."), 403
     if request.method == "POST" and not request.is_json:
         return jsonify(error="Send JSON."), 415
@@ -72,6 +80,8 @@ def simulate(budget, rival, seed):
     if key in _runs:
         _runs.move_to_end(key)
         return _runs[key]
+    if key in warm()["runs"]:
+        return warm()["runs"][key]
     models, _ = shared()
     sides, decisions = {}, []
     for side, name in (("dqn", "dqn"), ("rival", rival)):
@@ -143,7 +153,25 @@ def decimal(source, name, default, lo, hi):
     return value
 
 
-play = lru_cache(maxsize=36)(insights.play)  # the Overview and the Arena share runs
+@lru_cache(maxsize=1)
+def warm():
+    return joblib.load(WARM) if WARM.exists() else {"plays": {}, "runs": {}}
+
+
+@lru_cache(maxsize=36)  # the Overview and the Arena share runs
+def play(models, key, budget, seed, hours, pages):
+    ready = warm()["plays"].get((key, budget, seed, hours, pages))
+    return ready or insights.play(models, key, budget, seed, hours, pages)
+
+
+def prepare():
+    """Work out everything the screens show when first opened: python -m crawlsense.server"""
+    WARM.unlink(missing_ok=True)
+    models, _ = shared()
+    plays = {(k, 32, 11, HOURS, PAGES): insights.play(models, k, 32, 11, HOURS, PAGES)
+             for k in POLICY_KEYS}
+    joblib.dump({"plays": plays, "runs": {(32, "uniform", 11): simulate(32, "uniform", 11)}},
+                WARM, compress=3)
 
 
 @app.get("/api/arena")
@@ -170,6 +198,11 @@ def api_whatif():
         models, explainer = shared()
         return jsonify(insights.what_if(models, explainer, page, importance, price)
                        | {"map": insights.policy_map(models, page, importance, price)})
+
+
+@app.get("/api/mode")
+def api_mode():
+    return jsonify(public=app.config["PUBLIC"])
 
 
 @app.get("/api/results")
@@ -301,3 +334,7 @@ def index():
 @app.get("/<path:name>")
 def static_file(name):
     return send_from_directory(ROOT / "web", name)
+
+
+if __name__ == "__main__":
+    prepare()

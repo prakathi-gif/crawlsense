@@ -6,7 +6,7 @@ side, and asks the trained network about pages that the user makes up.
 import numpy as np
 
 from . import explain
-from .dqn import build_state
+from .state import build_state
 from .history import FEATURES, K
 from .runner import Episode
 from .sim import KINDS, Web

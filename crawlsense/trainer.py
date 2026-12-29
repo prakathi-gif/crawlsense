@@ -10,8 +10,9 @@ network's *input* never does: it only holds what a crawler could observe.
 import numpy as np
 import torch
 
-from .dqn import PRICE_MAX, PRICE_MIN, QNet, Replay, build_state
+from .dqn import QNet, Replay
 from .sim import Web
+from .state import PRICE_MAX, PRICE_MIN, build_state
 
 GAMMA = 0.98
 AGE_PENALTY = 0.03    # how much faster the penalty grows the longer a copy is stale
