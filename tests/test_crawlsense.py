@@ -184,6 +184,16 @@ def test_public_demo_cannot_fetch_or_change_anything(models, monkeypatch):
         assert c.post(path, json={"url": "http://127.0.0.1/"}, **demo).status_code == 403
 
 
+def test_prepared_runs_equal_fresh_ones(models, tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "WARM", tmp_path)
+    monkeypatch.setattr(server, "HOURS", 6)
+    server.prepare_budget(12)
+    assert server.warm("play", "dqn", 12, 11, 6, 400) == insights.play(models, "dqn", 12, 11, 6, 400)
+    for rival in POLICY_KEYS[1:]:
+        assert server.warm("run", 12, rival, 11)["view"] == server.run_week(12, rival, 11)["view"]
+    assert server.warm("run", 13, "uniform", 11) is None
+
+
 def test_replay_of_the_sample_recording(models):
     out = replay.evaluate(models, collector.read_csv(DATA / "sample_recording.csv"))
     assert out["pages"] == 24

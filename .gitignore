@@ -4,4 +4,4 @@ __pycache__/
 data/snapshots.csv
 data/wikipedia.partial.json
 *.mp4
-models/warm.joblib
+models/warm/

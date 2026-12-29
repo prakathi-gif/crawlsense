@@ -23,7 +23,8 @@ app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
 app.config["PUBLIC"] = os.environ.get("CRAWLSENSE_PUBLIC") == "1"
 _lock = threading.Lock()  # models keep per-run state; serve one job at a time
 _runs = OrderedDict()
-WARM = MODELS / "warm.joblib"  # the opening runs, worked out beforehand for slow servers
+WARM = MODELS / "warm"  # runs worked out beforehand for slow servers, one file each
+BUDGETS = range(8, 97, 4)  # what the sliders on the Arena and Live crawl screens offer
 
 
 @lru_cache(maxsize=1)
@@ -80,8 +81,16 @@ def simulate(budget, rival, seed):
     if key in _runs:
         _runs.move_to_end(key)
         return _runs[key]
-    if key in warm()["runs"]:
-        return warm()["runs"][key]
+    result = warm("run", *key)
+    if result is None:
+        result = run_week(*key)
+    _runs[key] = result
+    while len(_runs) > 6:
+        _runs.popitem(last=False)
+    return result
+
+
+def run_week(budget, rival, seed):
     models, _ = shared()
     sides, decisions = {}, []
     for side, name in (("dqn", "dqn"), ("rival", rival)):
@@ -108,12 +117,8 @@ def simulate(budget, rival, seed):
     web = ep.web
     info = [{"id": int(p), "kind": KINDS[web.kind[p]], "site": int(web.sites[p]),
              "importance": float(web.importance[p])} for p in pages]
-    result = {"view": {"pages": info, "hours": HOURS, "budget": budget,
-                       "total_pages": PAGES, **sides}, "decisions": decisions}
-    _runs[key] = result
-    while len(_runs) > 6:
-        _runs.popitem(last=False)
-    return result
+    return {"view": {"pages": info, "hours": HOURS, "budget": budget,
+                     "total_pages": PAGES, **sides}, "decisions": decisions}
 
 
 def sim_args():
@@ -153,25 +158,33 @@ def decimal(source, name, default, lo, hi):
     return value
 
 
-@lru_cache(maxsize=1)
-def warm():
-    return joblib.load(WARM) if WARM.exists() else {"plays": {}, "runs": {}}
+def warm(*key):
+    path = WARM / ("-".join(map(str, key)) + ".joblib")
+    return joblib.load(path) if path.exists() else None
 
 
 @lru_cache(maxsize=36)  # the Overview and the Arena share runs
 def play(models, key, budget, seed, hours, pages):
-    ready = warm()["plays"].get((key, budget, seed, hours, pages))
-    return ready or insights.play(models, key, budget, seed, hours, pages)
+    return (warm("play", key, budget, seed, hours, pages)
+            or insights.play(models, key, budget, seed, hours, pages))
+
+
+def prepare_budget(budget, seed=11):
+    models, _ = shared()
+    for key in POLICY_KEYS:
+        name = "-".join(map(str, ("play", key, budget, seed, HOURS, PAGES)))
+        joblib.dump(insights.play(models, key, budget, seed, HOURS, PAGES),
+                    WARM / f"{name}.joblib", compress=3)
+    for rival in POLICY_KEYS[1:]:
+        joblib.dump(run_week(budget, rival, seed),
+                    WARM / f"run-{budget}-{rival}-{seed}.joblib", compress=3)
 
 
 def prepare():
-    """Work out everything the screens show when first opened: python -m crawlsense.server"""
-    WARM.unlink(missing_ok=True)
-    models, _ = shared()
-    plays = {(k, 32, 11, HOURS, PAGES): insights.play(models, k, 32, 11, HOURS, PAGES)
-             for k in POLICY_KEYS}
-    joblib.dump({"plays": plays, "runs": {(32, "uniform", 11): simulate(32, "uniform", 11)}},
-                WARM, compress=3)
+    """Work out every slider position on the first set of pages: python -m crawlsense.server"""
+    WARM.mkdir(exist_ok=True)
+    joblib.Parallel(n_jobs=min(4, joblib.cpu_count()))(
+        joblib.delayed(prepare_budget)(b) for b in BUDGETS)
 
 
 @app.get("/api/arena")
@@ -337,4 +350,5 @@ def static_file(name):
 
 
 if __name__ == "__main__":
+    from crawlsense.server import prepare  # so that worker processes can import it
     prepare()

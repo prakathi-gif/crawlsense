@@ -3,4 +3,4 @@ venv
 *.mp4
 **/__pycache__
 .pytest_cache
-models/warm.joblib
+models/warm/

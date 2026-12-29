@@ -3,6 +3,19 @@
 A crawler scheduler that learns when to revisit pages (Double DQN), predicts
 whether a page has changed (gradient boosting) and explains each decision (SHAP).
 
+**Live demo: https://crawlsense.onrender.com** (free hosting: the first visit
+after a quiet spell can take a minute to load)
+
+![The Overview screen: the DQN and uniform revisiting side by side](docs/overview.png)
+
+- **Simulator:** about 30% fewer crawls than uniform revisiting, with important
+  pages just as fresh.
+- **Real Wikipedia edits:** about 36% fewer crawls than uniform revisiting, and
+  about 15% less data. No clear difference from the optimal-rate method.
+
+Both compare freshness weighted by page importance. The results sections below
+give the full tables and the limits.
+
 ## Run it
 
 You need Python 3.10 to 3.13. In this folder:
@@ -45,8 +58,15 @@ websites is switched off so that visitors cannot make the server fetch pages.
     docker run -p 7860:7860 crawlsense      # then open http://127.0.0.1:7860
 
 On [Render](https://render.com), choose New > Blueprint and pick this repository:
-`render.yaml` holds the settings. The free plan sleeps when unused, so the first
-visit after a while takes a minute or more.
+`render.yaml` holds the settings. The live demo above runs this way. The free
+plan sleeps when unused, so open the site a few minutes before showing it.
+
+The build works out every slider position on the Arena and Live crawl screens
+beforehand, so they load quickly on a slow server. New sets of pages are still
+simulated on request, which can take about a minute there. The same step works
+on your own computer:
+
+    python -m crawlsense.server      # optional; run it again after retraining
 
 ## Results (simulator)
 
@@ -137,7 +157,7 @@ counter will look changed on every fetch.
 ## Retrain and test
 
     python train.py          # about 5 minutes; rewrites models/ and results/
-    python -m pytest         # 22 tests
+    python -m pytest         # 23 tests
 
 ## Files
 
@@ -156,5 +176,6 @@ counter will look changed on every fetch.
     crawlsense/replay.py      recommendations and replay on snapshots
     crawlsense/server.py      web server
     web/                      dashboard (no internet needed)
+    Dockerfile, render.yaml   hosting
 
 `data/sample_recording.csv` is synthetic.
