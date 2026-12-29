@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CrawlSense</title>
+<script>try{document.documentElement.dataset.theme=localStorage.theme||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light")}catch(e){}</script>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<header>
+  <h1>CrawlSense</h1>
+  <nav aria-label="Sections">
+    <a href="#overview"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 11l7-7 7 7M5 9v8h10V9"/></svg>Overview</a>
+    <a href="#arena"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 17V9M10 17V3M16 17v-6"/></svg>Arena</a>
+    <a href="#live"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h4l2-6 4 12 2-6h4"/></svg>Live crawl</a>
+    <a href="#lab"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 3h4M9 3v5l-5 8h12l-5-8V3"/></svg>Decision lab</a>
+    <a href="#training"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15l5-5 3 3 6-8M13 5h4v4"/></svg>Training</a>
+    <a href="#results"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3h12v14H4zM7 8h6M7 12h6"/></svg>Results</a>
+    <a href="#real"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10l4 4 8-9"/></svg>Real test</a>
+    <a href="#pages"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2a8 8 0 100 16 8 8 0 000-16M2 10h16M10 2c5 5 5 11 0 16M10 2c-5 5-5 11 0 16"/></svg>My pages</a>
+    <a href="#about"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2a8 8 0 100 16 8 8 0 000-16M10 9v5M10 6v.5"/></svg>How it works</a>
+  </nav>
+  <button type="button" id="theme">Dark theme</button>
+</header>
+<p id="error" role="alert" hidden></p>
+
+<main>
+<section id="overview">
+  <div class="hero">
+    <div class="herotop">
+      <div>
+        <h2 id="ovHeadline">Learning when to look again</h2>
+        <p id="ovSetup"></p>
+      </div>
+      <div class="heroplay">
+        <button type="button" id="ovPlay">Pause</button>
+        <output id="ovHour"></output>
+      </div>
+    </div>
+    <div class="fields" id="ovFields"><p class="loading">Simulating one week of crawling…</p></div>
+    <input id="ovScrub" type="range" min="0" max="167" value="0" aria-label="Hour shown">
+    <ul class="legend">
+      <li><i class="d-fresh"></i>Copy up to date</li><li><i class="d-stale"></i>Copy out of date</li>
+      <li><i class="d-ring"></i>Being crawled</li>
+      <li class="hint">Each cluster is a website, each dot one page. Bigger dots matter more.</li>
+    </ul>
+  </div>
+  <div class="tiles" id="tiles"></div>
+  <div class="two">
+    <div class="panel">
+      <h3>Crawls saved for the same freshness</h3>
+      <p class="note">Weighted by page importance, averaged over the budgets tested.</p>
+      <div id="ovSavings" class="bars wide"></div>
+      <p class="but" id="ovBut"></p>
+    </div>
+    <div class="panel">
+      <h3>Budget planner</h3>
+      <label class="slider"><span>I want this much of my collection up to date <output id="targetOut"></output></span>
+        <input id="target" type="range" min="50" max="95" value="80"></label>
+      <p class="note">Crawls per hour each scheduler needs for 400 pages, read off the measured curves.</p>
+      <div id="planner" class="bars wide"></div>
+    </div>
+  </div>
+  <p class="but" id="ovReal"></p>
+  <h3 class="big">Explore</h3>
+  <ul class="links">
+    <li><a href="#arena"><b>Arena</b>Race all six schedulers on the same pages</a></li>
+    <li><a href="#live"><b>Live crawl</b>Follow one week, hour by hour</a></li>
+    <li><a href="#lab"><b>Decision lab</b>Ask the DQN about a page you make up</a></li>
+    <li><a href="#pages"><b>My pages</b>Track real websites of your own</a></li>
+  </ul>
+</section>
+
+<section id="arena" hidden>
+  <h2 id="arHeadline">Scheduler arena</h2>
+  <p class="lead">All six schedulers look after identical copies of the same 400 simulated pages for one week, with the same budget.</p>
+  <form class="controls" onsubmit="return false">
+    <label>Crawls allowed per hour <output id="arBudgetOut">32</output>
+      <input id="arBudget" type="range" min="8" max="96" step="4" value="32"></label>
+    <button type="button" id="arShuffle">Use new pages</button>
+  </form>
+  <div class="player">
+    <button type="button" id="race" class="primary">Race</button>
+    <input id="arHour" type="range" min="0" max="167" value="167" aria-label="Hour shown">
+    <output id="arHourOut"></output>
+  </div>
+  <div class="hero slim"><div class="fields six" id="arFields"></div>
+    <ul class="legend"><li><i class="d-fresh"></i>Copy up to date</li><li><i class="d-stale"></i>Copy out of date</li><li><i class="d-ring"></i>Being crawled</li></ul></div>
+  <div class="two">
+    <div class="panel"><h3>Standings</h3>
+      <p class="note">Average freshness so far, weighted by importance.</p>
+      <div id="standings"></div></div>
+    <div class="panel"><h3>Freshness through the week</h3>
+      <p class="note">Running average since the start.</p>
+      <div id="arChart" class="chart"></div></div>
+  </div>
+  <h3>Who handles which kind of page</h3>
+  <p class="note">Freshness over the whole week, with the share of crawls spent on that kind underneath. Stronger blue is fresher.</p>
+  <div class="scroll"><table id="kinds"></table></div>
+</section>
+
+<section id="lab" hidden>
+  <h2>Decision lab</h2>
+  <p class="lead">Describe a page and see whether the trained DQN would crawl it, and why.</p>
+  <div class="labgrid">
+    <div>
+  <div id="presets" role="group" aria-label="Example pages">
+    <button type="button" data-p="news">Busy news front page</button>
+    <button type="button" data-p="archive">Old archive page</button>
+    <button type="button" data-p="shop">Shop page, daily update</button>
+    <button type="button" data-p="burst">Quiet page, busy site</button>
+  </div>
+    <form class="panel" id="labForm" onsubmit="return false"></form>
+    </div>
+    <div class="panel" id="verdict" aria-live="polite"></div>
+  </div>
+  <h3>The policy as a map</h3>
+  <p class="note">Same page, with only two things varied. A dot marks cells the DQN would crawl; the outlined cell is closest to your page. Click a cell to jump there.</p>
+  <div class="scroll"><table id="map"></table></div>
+  <p class="note">The lab asks if a crawl is worth its price, which rises when the budget is tight. In a real run, pages also compete for the hourly budget. The page is judged at noon, with a typical size and 12 hours between past visits.</p>
+</section>
+
+<section id="training" hidden>
+  <h2 id="trHeadline">Training</h2>
+  <p class="lead" id="trSetup"></p>
+  <div class="tiles" id="trTiles"></div>
+  <div class="panel"><h3>Reward per episode</h3>
+    <p class="note">Closer to zero is better: the reward is made of penalties. Every episode uses new pages and new crawl prices, so it moves up and down even when the network does not.</p>
+    <div id="trReward" class="chart"></div></div>
+  <div class="two">
+    <div class="panel"><h3>Loss</h3><p class="note">How far the network's estimates were from their targets. The targets move as the network learns, so this need not fall.</p><div id="trLoss" class="chart"></div></div>
+    <div class="panel"><h3>Exploration</h3><p class="note">Share of decisions made at random to discover new behaviour.</p><div id="trEps" class="chart"></div></div>
+  </div>
+</section>
+
+<section id="live" hidden>
+  <h2>One week, hour by hour</h2>
+  <p class="lead">Watch two schedulers look after the same 400 simulated pages for a week.
+    Click any hour in the first chart to see why the DQN fetched that page or left it.</p>
+  <form class="controls" onsubmit="return false">
+    <label>Crawls allowed per hour <output id="budgetOut">32</output>
+      <input id="budget" type="range" min="8" max="96" step="4" value="32"></label>
+    <label>Compare the DQN with
+      <select id="rival">
+        <option value="uniform">Uniform revisit</option>
+        <option value="optimal">Optimal rate (Azar et al.)</option>
+        <option value="proportional">Proportional to change rate</option>
+        <option value="predictor_only">Predictor only (no DQN)</option>
+        <option value="dqn_no_predictor">DQN without predictor</option>
+      </select></label>
+    <button type="button" id="shuffle">Use new pages</button>
+  </form>
+  <div class="player">
+    <button type="button" id="play" class="primary">Play</button>
+    <input id="hour" type="range" min="0" max="167" value="167" aria-label="Hour shown">
+    <output id="hourOut"></output>
+  </div>
+  <table id="score"></table>
+  <ul class="legend">
+    <li><i class="k-stale"></i>Our copy is out of date</li>
+    <li><i class="k-change"></i>Page changed</li>
+    <li><i class="k-found"></i>Crawl that found a change</li>
+    <li><i class="k-waste"></i>Crawl that found nothing</li>
+  </ul>
+  <div class="split">
+    <div>
+      <div id="tapes"></div>
+      <p class="note">18 of the 400 pages are shown: the most important of each kind. The numbers above cover all 400.</p>
+    </div>
+    <aside id="why" aria-live="polite">
+      <h2>Why this decision</h2>
+      <p>Click a square in the DQN chart. With the keyboard, select the chart and use the arrow keys.</p>
+    </aside>
+  </div>
+</section>
+
+<section id="results" hidden>
+  <h2 id="headline">Results</h2>
+  <p class="lead" id="setup"></p>
+  <div class="row">
+    <h3>Freshness at each crawl budget</h3>
+    <div class="seg" id="metric" role="group" aria-label="Freshness measure">
+      <button type="button" data-m="weighted_freshness" aria-pressed="true">Weighted by importance</button>
+      <button type="button" data-m="freshness" aria-pressed="false">Every page equal</button>
+    </div>
+  </div>
+  <ul class="legend" id="chartLegend"></ul>
+  <div id="chart" class="chart"></div>
+  <h3>Bandwidth the DQN saves for the same freshness</h3>
+  <p class="note">A positive figure means the DQN needed fewer crawls than that method to stay equally fresh. A negative figure means it needed more.</p>
+  <div class="scroll"><table id="savings"></table></div>
+  <div class="row"><h3>All measures at one budget</h3>
+    <label class="inline">Crawls per hour <select id="atBudget"></select></label></div>
+  <div class="scroll"><table id="detail"></table></div>
+  <div class="two">
+    <div>
+      <h3>Change predictor</h3>
+      <table id="predictor"></table>
+      <h3>What the DQN looks at</h3>
+      <p class="note">Average size of each input's SHAP value.</p>
+      <div id="dqnImportance" class="bars"></div>
+    </div>
+    <div>
+      <h3>What the predictor looks at</h3>
+      <p class="note">Average size of each input's SHAP value.</p>
+      <div id="predImportance" class="bars"></div>
+      <h3>Do the explanations hold up?</h3>
+      <table id="sanity"></table>
+      <p class="note">If the inputs SHAP ranks highest really drive the decision, replacing them should change more than replacing the lowest ranked.</p>
+    </div>
+  </div>
+</section>
+
+<section id="real" hidden>
+  <div class="hero">
+    <h2 id="reHeadline">Test on real pages</h2>
+    <p id="reSetup"></p>
+    <div class="figures" id="reFigures"></div>
+  </div>
+  <div class="two">
+    <div class="panel"><h3>Freshness through the test</h3><p class="note" id="reChartNote"></p>
+      <div id="reChart" class="chart"></div></div>
+    <div class="panel"><h3>Final standing</h3><p class="note">Average freshness over the test, weighted by importance.</p>
+      <div id="reStanding" class="bars wide"></div></div>
+  </div>
+  <h3>Is the difference real or luck?</h3>
+  <p class="note">Difference in freshness, in percentage points, with the range that 95% of resampled page sets fall in. If the range includes zero, this test cannot tell the two apart.</p>
+  <div class="scroll"><table id="reDiff"></table></div>
+  <h3>Crawls saved for the same freshness</h3>
+  <p class="note">Averaged over the middle budgets. The last column counts data downloaded instead of crawls: the DQN fetches larger pages more often, so it saves less there. Negative means more was needed.</p>
+  <div class="scroll"><table id="reSaved"></table></div>
+  <h3>Freshness at every budget</h3>
+  <div class="scroll"><table id="reTable"></table></div>
+  <h3>By language edition</h3>
+  <p class="note">Stronger blue is fresher.</p>
+  <div class="scroll"><table id="reWiki" class="heat"></table></div>
+  <h3>Predicting changes on real pages</h3>
+  <div class="scroll"><table id="rePredictor"></table></div>
+  <h3>How the test was done</h3>
+  <p>Wikipedia publishes when each article was edited. We replayed those edits hour by hour. Each scheduler could look at only a few articles an hour and learned only whether they had changed. Articles were picked by a fixed rule from the most-viewed lists of an earlier month. The adapted DQN learned from the first 30 days, and everything was measured on later days. Wikipedia is one kind of website, so shops or news sites may give different results.</p>
+</section>
+
+<section id="pages" hidden>
+  <h2>Your own pages</h2>
+  <p class="lead">Add addresses, then check them now and again. CrawlSense stores a fingerprint of the visible text each time and ranks which page to fetch next.</p>
+  <form id="addForm" class="controls">
+    <label class="grow">Page address <input id="url" type="url" placeholder="https://example.org/news" required></label>
+    <label>Importance (0.1 to 10) <input id="importance" type="number" min="0.1" max="10" step="0.1" value="1"></label>
+    <button class="primary">Add page</button>
+  </form>
+  <div class="controls">
+    <label>Pages to fetch per check <input id="perCheck" type="number" min="1" max="50" value="3"></label>
+    <button type="button" id="check">Check pages now</button>
+    <span id="checkStatus" role="status"></span>
+  </div>
+  <div id="pageList"></div>
+
+  <h3>Test on a recording</h3>
+  <p class="note">Replays saved snapshots and measures how fresh each scheduler would have kept them. Record your own with <code>python collect.py --every 60</code> for a few days. The sample file is made up by the simulator.</p>
+  <div class="controls">
+    <label>Share of pages fetched each time (%) <input id="share" type="number" min="1" max="100" value="25"></label>
+    <button type="button" id="sample">Replay sample recording</button>
+    <label class="file">Or choose a snapshot CSV <input id="csv" type="file" accept=".csv"></label>
+  </div>
+  <div class="scroll"><table id="replay"></table></div>
+</section>
+
+<section id="about" hidden>
+  <h2>How it works</h2>
+  <ol class="steps">
+    <li><h3>Predict the change</h3><p>A gradient boosting model reads what the crawler has seen of a page (time since the last visit, recent changes, related pages on the same site, size) and estimates the chance it is now different.</p></li>
+    <li><h3>Decide what to fetch</h3><p>One small neural network, shared by every page, scores how much better crawling is than skipping. The highest scores are fetched until the hourly budget is used. It was trained with Double DQN, experience replay and a target network.</p></li>
+    <li><h3>Say why</h3><p>SHAP splits each score into the part due to each input, and the largest parts become the sentence you read.</p></li>
+  </ol>
+  <h3>What the numbers mean</h3>
+  <dl>
+    <dt>Up to date</dt><dd>Share of our copies that match the live page, averaged over the hours. The weighted version counts important pages more.</dd>
+    <dt>Delay</dt><dd>Hours between a page changing and the crawler picking it up.</dd>
+    <dt>Wasted crawls</dt><dd>Fetches that found the same content as last time.</dd>
+  </dl>
+  <h3>Limits to keep in mind</h3>
+  <p>The models learned in a simulator with steady, bursty and periodic pages. They were also tested on real Wikipedia edits (see <a href="#real">Real test</a>). Other kinds of website may behave differently, so record your own pages and replay them before relying on the results.</p>
+</section>
+</main>
+<script src="app.js"></script>
+<script src="dashboards.js"></script>
+</body>
+</html>
