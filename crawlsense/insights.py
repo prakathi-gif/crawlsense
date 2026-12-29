@@ -25,6 +25,7 @@ def play(models, key, budget, seed, hours=168, pages=400):
     ep = Episode(models.policy(key), pages, seed, budget)
     web = ep.web
     series, stale, crawled = [], [], []
+    age = ep.hist.tau.astype(int).tolist()  # hours since each page was crawled, at the start
     fresh, crawls = np.zeros(len(KINDS)), np.zeros(len(KINDS))
     for _ in range(hours):
         _, idx, _ = ep.step()
@@ -37,7 +38,7 @@ def play(models, key, budget, seed, hours=168, pages=400):
             fresh[k] += weight[~web.stale[own]].sum() / max(weight.sum(), 1e-9)
         crawls += np.bincount(web.kind[idx], minlength=len(KINDS))
     return {
-        "series": series, "stale": stale, "crawled": crawled, "metrics": ep.metrics(),
+        "series": series, "stale": stale, "crawled": crawled, "age": age, "metrics": ep.metrics(),
         "kinds": {name: {"weighted_freshness": float(fresh[k] / hours),
                          "crawl_share": float(crawls[k] / max(crawls.sum(), 1))}
                   for k, name in enumerate(KINDS)},

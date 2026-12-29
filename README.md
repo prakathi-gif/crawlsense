@@ -23,7 +23,8 @@ the newest release may not be trusted yet. An older one can work:
 
 | Screen | What you can do |
 |---|---|
-| Overview | A live map of all 400 pages under the DQN and uniform revisiting, headline figures, crawls saved, and a planner: pick a freshness, see the budget each scheduler needs |
+| Present (button) | Walks through a seven-step demo of the screens below; arrow keys work too |
+| Overview | A living web of all 400 pages, drifting outwards as their copies age, under the DQN and uniform revisiting; headline figures, crawls saved, and a planner: pick a freshness, see the budget each scheduler needs |
 | Arena | Race all six schedulers on identical pages; see who handles steady, bursty and periodic pages |
 | Decision lab | Describe a page, see if the DQN would crawl it and why, and view the policy as a map |
 | Training | Reward, loss and exploration over the 50 training episodes |

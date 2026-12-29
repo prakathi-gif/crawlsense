@@ -45,47 +45,102 @@ function lines(box, {series, xs, xName, fmt, ticks, mark, height = 300}) {
   svg.onpointerleave = () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); };
 }
 
-/* ---------- page maps: every page as a dot, grouped by website ---------- */
+/* ---------- the living web ----------
+   Angle: one sector per kind of page, one thread per page.
+   Distance from the middle: hours since the page was last crawled (log scale). */
 const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
 const dayHour = t => `Day ${Math.floor(t / 24) + 1}, hour ${t % 24}`;
+const HUB = .25, FAR = 120, RINGS = [[3, "3 h"], [12, "12 h"], [48, "2 days"]];
+const reach = age => HUB + (1 - HUB) * Math.min(1, Math.log1p(age) / Math.log1p(FAR));
 
-function fieldCard(key, tall) {
-  return `<div class="field" id="field-${tall}-${key}"><header><h3>${NAMES[key]}</h3><strong></strong></header><small></small>
-    <canvas role="img" aria-label="Map of 400 pages for ${NAMES[key]}"></canvas><div class="tip" hidden></div></div>`;
+function fieldCard(key, place) {
+  return `<div class="field" id="field-${place}-${key}"><header><h3>${NAMES[key]}</h3></header><small></small>
+    <div class="webbox"><canvas role="img" aria-label="Web of 400 pages kept by ${NAMES[key]}. Pages further out were crawled longer ago."></canvas><strong></strong></div>
+    <div class="tip" hidden></div></div>`;
 }
-/* Draws hour `t`; `f` (0 to 1) is how far into the hour the crawl rings have spread. */
-function drawField(card, data, key, t, f, ratio) {
-  const c = card.querySelector("canvas"), W = c.clientWidth, H = Math.round(W * ratio), dpr = window.devicePixelRatio || 1;
+/* Hours since the last crawl, for every page after every hour. Worked out once per run. */
+function agesOf(run) {
+  if (run.ages) return run.ages;
+  let now = run.age;
+  return run.ages = run.crawled.map(idx => { now = now.map(a => a + 1); idx.forEach(i => now[i] = 0); return now; });
+}
+const lanes = new WeakMap();
+function lanesOf(pages) {                            // angle of each page, with a gap between the kinds
+  if (lanes.has(pages)) return lanes.get(pages);
+  const order = pages.map((_, i) => i).sort((a, b) => pages[a].site - pages[b].site || a - b);
+  const names = [...new Set(order.map(i => pages[i].kind))], gap = .09, free = 2 * Math.PI - gap * names.length;
+  const angle = [], arcs = names.map(name => ({name, from:9, to:-9}));
+  order.forEach((p, n) => {
+    const k = names.indexOf(pages[p].kind), a = -Math.PI / 2 + gap * (k + .5) + (n + .5) / order.length * free;
+    angle[p] = a; arcs[k].from = Math.min(arcs[k].from, a); arcs[k].to = Math.max(arcs[k].to, a);
+  });
+  lanes.set(pages, {angle, arcs});
+  return lanes.get(pages);
+}
+/* Draws the moment `time`, e.g. 5.25 is a quarter into hour 5. */
+function drawWeb(card, data, key, time) {
+  const c = card.querySelector("canvas"), W = c.clientWidth, dpr = window.devicePixelRatio || 1;
   if (!W) return;
-  if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); c.style.height = H + "px"; }
-  const g = c.getContext("2d"), run = data.policies[key], pages = data.pages;
+  const H = W, px = Math.round(W * dpr);
+  if (c.width !== px) { c.width = c.height = px; c.style.height = H + "px"; }
+  const t = Math.min(data.hours - 1, Math.floor(time)), f = Math.min(1, time - t);
+  const run = data.policies[key], ages = agesOf(run), before = t ? ages[t - 1] : run.age, {angle, arcs} = lanesOf(data.pages);
+  const g = c.getContext("2d"), mid = W / 2, small = W < 380, R = mid - (small ? 18 : 26);
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  if (card.w !== W || card.data !== data) {         // place the dots once per size
-    const sites = Math.max(...pages.map(p => p.site)) + 1;
-    let cols = 1, cell = 0;
-    for (let n = 1; n <= sites; n++) { if (sites % n) continue; const q = Math.min(W / n, H / Math.ceil(sites / n)); if (q > cell) { cell = q; cols = n; } }
-    const rows = Math.ceil(sites / cols), seen = {};
-    card.hubs = Array.from({length:sites}, (_, i) => [(i % cols + .5) * W / cols, (Math.floor(i / cols) + .5) * H / rows]);
-    card.dots = pages.map(p => {
-      const n = seen[p.site] = (seen[p.site] ?? -1) + 1, a = n * Math.PI / 4 + p.site * .7, [hx, hy] = card.hubs[p.site];
-      return [hx + Math.cos(a) * cell * .37, hy + Math.sin(a) * cell * .37, Math.max(1.1, cell * .062 * Math.sqrt(p.importance))];
-    });
-    card.w = W; card.data = data; card.cell = cell;
+  // threads and sagging rings
+  g.lineWidth = 1; g.strokeStyle = "rgba(255,255,255,.22)"; g.beginPath();
+  for (const {from, to} of arcs) {
+    const n = Math.max(3, Math.round((to - from) / .24)), step = (to - from) / n;
+    for (let s = 0; s <= n; s++) {
+      const a = from + s * step, x = Math.cos(a), y = Math.sin(a);
+      g.moveTo(mid + x * R * HUB, mid + y * R * HUB); g.lineTo(mid + x * R, mid + y * R);
+      if (s < n) for (const h of [1, 3, 6, 12, 24, 48, FAR]) {
+        const r = R * reach(h), b = a + step, m = a + step / 2, sag = r * .955;
+        g.moveTo(mid + x * r, mid + y * r);
+        g.quadraticCurveTo(mid + Math.cos(m) * sag, mid + Math.sin(m) * sag, mid + Math.cos(b) * r, mid + Math.sin(b) * r);
+      }
+    }
   }
-  g.strokeStyle = "rgba(255,255,255,.2)"; g.lineWidth = 1; g.beginPath();
-  card.dots.forEach(([x, y], i) => { const [hx, hy] = card.hubs[pages[i].site]; g.moveTo(hx, hy); g.lineTo(x, y); });
   g.stroke();
-  const bits = run.stale[t], dot = (want, color) => {
-    g.fillStyle = color; g.beginPath();
-    card.dots.forEach(([x, y, r], i) => { if (bits[i] === want) { g.moveTo(x + r, y); g.arc(x, y, r, 0, 7); } });
+  // pages; those crawled this hour are pulled in along their thread
+  const pull = Math.min(1, f / .6), ease = 1 - (1 - pull) ** 3, crawled = new Set(run.crawled[t]);
+  const old = t ? run.stale[t - 1] : run.stale[t], bits = run.stale[t], unit = R * .0125;
+  const spots = {fresh:[], stale:[]}, dots = [];
+  g.strokeStyle = `rgba(255,255,255,${.75 * (1 - f)})`; g.lineWidth = small ? 1 : 1.6; g.beginPath();
+  data.pages.forEach((p, i) => {
+    const a = angle[i], hit = crawled.has(i), out = reach(before[i] + (hit ? 1 : f));
+    const r = R * (hit ? out + (HUB - out) * ease : out), x = mid + Math.cos(a) * r, y = mid + Math.sin(a) * r;
+    dots[i] = [x, y, Math.max(1.2, unit * Math.sqrt(p.importance))];
+    (((hit && pull < 1 ? old : bits)[i] === "1") ? spots.stale : spots.fresh).push(dots[i]);
+    if (hit) { g.moveTo(x, y); g.lineTo(mid + Math.cos(a) * R * out, mid + Math.sin(a) * R * out); }
+  });
+  g.stroke();
+  for (const [name, color] of [["fresh", "--fresh"], ["stale", "--old"]]) {
+    g.fillStyle = css(color); g.beginPath();
+    spots[name].forEach(([x, y, r]) => { g.moveTo(x + r, y); g.arc(x, y, r, 0, 7); });
     g.fill();
-  };
-  dot("0", css("--fresh")); dot("1", css("--old"));
-  g.strokeStyle = `rgba(255,255,255,${1 - f * .85})`; g.lineWidth = 1.6; g.beginPath();
-  run.crawled[t].forEach(i => { const [x, y, r] = card.dots[i], q = r + 2 + f * card.cell * .11; g.moveTo(x + q, y); g.arc(x, y, q, 0, 7); });
-  g.stroke();
-  card.now = t;
+  }
+  // middle, ring labels in the first gap, kinds around the rim
+  g.fillStyle = css("--bar"); g.beginPath(); g.arc(mid, mid, R * HUB * .9, 0, 7); g.fill();
+  g.font = `500 ${small ? 11 : 13}px Plex, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+  for (const [h, text] of RINGS) {
+    const y = mid - R * reach(h), w = g.measureText(text).width + 10;
+    g.fillStyle = css("--bar"); g.beginPath(); g.roundRect(mid - w / 2, y - 9, w, 18, 9); g.fill();
+    g.fillStyle = "#fff"; g.fillText(text, mid, y + .5);
+  }
+  g.fillStyle = "#fff";
+  for (const {name, from, to} of arcs) curved(g, name, mid, R + (small ? 9 : 13), (from + to) / 2);
+  Object.assign(card, {dots, data, now:t});
   card.querySelector("strong").textContent = pct(run.series[t]);
+}
+function curved(g, text, mid, r, at) {               // letters set around the rim, never upside down
+  const flip = Math.sin(at) > 0 ? -1 : 1, widths = [...text].map(ch => g.measureText(ch).width + .8);
+  let a = at - flip * widths.reduce((x, y) => x + y, 0) / r / 2;
+  [...text].forEach((ch, i) => {
+    a += flip * widths[i] / r / 2;
+    g.save(); g.translate(mid + Math.cos(a) * r, mid + Math.sin(a) * r); g.rotate(a + flip * Math.PI / 2); g.fillText(ch, 0, 0); g.restore();
+    a += flip * widths[i] / r / 2;
+  });
 }
 function hoverField(card, key) {
   const c = card.querySelector("canvas"), tip = card.querySelector(".tip");
@@ -95,23 +150,24 @@ function hoverField(card, key) {
     card.dots.forEach(([x, y], i) => { const d = Math.hypot(x - e.offsetX, y - e.offsetY); if (d < near) { near = d; best = i; } });
     tip.hidden = best < 0;
     if (best < 0) return;
-    const p = card.data.pages[best], stale = card.data.policies[key].stale[card.now][best] === "1";
-    tip.innerHTML = `<b>Page ${best}</b>, website ${p.site + 1}<br>${esc(p.kind)} changes, importance ${p.importance}×<br>${stale ? "Copy out of date" : "Copy up to date"}`;
-    tip.style.left = Math.max(0, Math.min(card.clientWidth - tip.offsetWidth - 4, c.offsetLeft + card.dots[best][0] + 12)) + "px";
-    tip.style.top = c.offsetTop + card.dots[best][1] + 12 + "px";
+    const p = card.data.pages[best], run = card.data.policies[key], h = agesOf(run)[card.now][best];
+    tip.innerHTML = `<b>Page ${best}</b>, website ${p.site + 1}<br>${esc(p.kind)} changes, importance ${p.importance}×<br>Crawled ${h ? h + " h ago" : "this hour"}<br>${run.stale[card.now][best] === "1" ? "Copy out of date" : "Copy up to date"}`;
+    const box = c.parentElement;
+    tip.style.left = Math.max(0, Math.min(card.clientWidth - tip.offsetWidth - 4, box.offsetLeft + card.dots[best][0] + 12)) + "px";
+    tip.style.top = box.offsetTop + card.dots[best][1] + 12 + "px";
   };
   c.onpointerleave = () => tip.hidden = true;
 }
 
 /* ---------- overview ---------- */
-const HERO = ["dqn", "uniform"], HOUR_MS = 260;
+const HERO = ["dqn", "uniform"], HOUR_MS = 420;
 let O = null, ovT = 0, ovOn = false, ovLast = 0, ovFrame = 0;
 async function hero() {
   if (!O) {
     O = await api("/api/arena?budget=32&seed=11&only=" + HERO);
     $("ovFields").innerHTML = HERO.map(k => fieldCard(k, "ov")).join("");
     HERO.forEach(k => hoverField($("field-ov-" + k), k));
-    ovT = calm ? O.hours - 1 : 0; ovOn = !calm;
+    ovT = calm ? O.hours - .001 : 0; ovOn = !calm;
   }
   heroDraw(); heroRun();
 }
@@ -119,9 +175,9 @@ function heroDraw() {
   const t = Math.min(O.hours - 1, Math.floor(ovT));
   HERO.forEach(k => {
     const card = $("field-ov-" + k);
-    drawField(card, O, k, t, ovT % 1, .54);
+    drawWeb(card, O, k, Math.min(ovT, O.hours - .001));
     const n = [...O.policies[k].stale[t]].filter(b => b === "1").length;
-    card.querySelector("small").textContent = `fresh so far, weighted by importance. ${n} of 400 copies out of date now.`;
+    card.querySelector("small").textContent = `${n} of 400 copies out of date now`;
   });
   $("ovHour").textContent = dayHour(t); $("ovScrub").value = t;
   $("ovPlay").textContent = ovOn ? "Pause" : "Play";
@@ -161,9 +217,12 @@ async function overview() {
   $("ovBut").textContent = plain < 0
     ? `The trade-off: if every page counted equally, the DQN would need ${pct(-plain, 0)} more crawls than uniform revisiting. It puts important pages first.`
     : `Counting every page equally, it still saves ${pct(plain, 0)} against uniform revisiting.`;
-  api("/api/real").then(w => { const v = w.savings.dqn.weighted_freshness.uniform;
-    $("ovReal").innerHTML = `<b>Also tested on real pages:</b> on ${w.setup.pages} Wikipedia articles the DQN needed ${pct(Math.abs(v), 0)} ${v > 0 ? "fewer" : "more"} crawls than uniform revisiting. <a href="#real">See the real test</a>`;
-  }).catch(() => $("ovReal").hidden = true);
+  const w = await api("/api/real").catch(() => null), v = w?.savings.dqn.weighted_freshness.uniform;
+  $("ovBig").parentElement.hidden = v == null;
+  if (v != null) {
+    $("ovBig").textContent = pct(Math.abs(v), 0);
+    $("ovReal").textContent = `${v > 0 ? "fewer" : "more"} crawls than uniform revisiting on ${w.setup.pages} real Wikipedia articles, for the same freshness. The DQN had only ever trained in a simulator.`;
+  }
   $("target").oninput = planner; planner();
 }
 
@@ -212,7 +271,7 @@ function arena() {
     lane.querySelector("div span").textContent = `${i + 1}. ${NAMES[k]}`;
     lane.querySelector("div span + span").textContent = pct(val(k));
     const card = $("field-ar-" + k);
-    drawField(card, A, k, t, .35, .54);
+    drawWeb(card, A, k, t + .35);
     card.classList.toggle("first", i === 0);
     card.querySelector("h3").textContent = `${i + 1}. ${NAMES[k]}`;
     lane.querySelector("b").style.width = val(k) * 100 + "%";
@@ -375,6 +434,42 @@ async function real() {
     [["Accuracy", "accuracy"], ["Precision", "precision"], ["Recall", "recall"], ["F1", "f1"], ["Area under ROC curve", "roc_auc"], ["Accuracy of always guessing the common answer", "majority_accuracy"]]
     .map(([t, q]) => [`<td>${t}</td>`, ...["simulator", "adapted", "rate_only"].map(m => `<td>${pct(W.predictor[m][q])}</td>`)]));
 }
+
+/* ---------- presentation ---------- */
+const TOUR = [
+  ["overview", () => "Search engines keep copies of web pages, and pages change without warning. Orange means our copy is out of date. Checking every page all the time would waste bandwidth.", () => { ovT = 0; ovOn = !calm; if (O) { heroDraw(); heroRun(); } }],
+  ["overview", () => "Pages drift outwards as their copy ages. Uniform revisiting treats every page alike. Our DQN pulls important pages back sooner and lets the others wait."],
+  ["arena", () => "Six schedulers, the same pages, the same budget. Each one weaves a different web. Watch the ranking change through the week.", async () => { while (!A && $("arena").hidden === false) await new Promise(r => setTimeout(r, 200)); if (A && !raceTimer && !$("arena").hidden && !calm) { $("arHour").value = 0; $("race").click(); } }],
+  ["lab", () => "We can question the network. An old archive page: is it worth a crawl? SHAP shows what pushed the decision each way.", () => setPage(PRESETS.archive)],
+  ["lab", () => "Now a busy news page. Same network, same price for a crawl, and the balance of reasons shifts.", () => setPage(PRESETS.news)],
+  ["results", () => "In the simulator, the DQN saves most against the simple strategies. Against the optimal-rate method from the literature, the gain is small."],
+  ["real", () => "Then the real test: Wikipedia articles and their true edit times. The DQN clearly beats uniform revisiting and is level with the optimal-rate method."],
+];
+let step = -1;
+function tour(n) {
+  step = n;
+  const on = n >= 0;
+  $("tour").hidden = !on; document.body.classList.toggle("touring", on);
+  if (!on) { $("present").focus(); return; }
+  const [id, text, act] = TOUR[n];
+  $("tourText").textContent = text();
+  $("tourDots").textContent = `${n + 1} of ${TOUR.length}`;
+  $("tourBack").disabled = n === 0;
+  $("tourNext").textContent = n === TOUR.length - 1 ? "Finish" : "Next";
+  const run = () => act && act();
+  if (location.hash === "#" + id || (!location.hash && id === "overview")) run();
+  else { addEventListener("section", () => setTimeout(run), {once:true}); location.hash = id; }
+}
+$("present").onclick = () => { tour(0); $("tourNext").focus(); };
+$("tourNext").onclick = () => tour(step + 1 < TOUR.length ? step + 1 : -1);
+$("tourBack").onclick = () => tour(step - 1);
+$("tourEnd").onclick = () => tour(-1);
+addEventListener("keydown", e => {
+  if (step < 0 || /INPUT|SELECT|CANVAS/.test(e.target.tagName)) return;
+  if (e.key === "ArrowRight") $("tourNext").click();
+  else if (e.key === "ArrowLeft" && step > 0) tour(step - 1);
+  else if (e.key === "Escape") tour(-1);
+});
 
 const OPEN = {
   real: () => real().catch(fail),

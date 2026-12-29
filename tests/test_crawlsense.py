@@ -83,6 +83,7 @@ def test_arena_runs_every_scheduler_on_the_same_budget(models):
     for p in out["policies"].values():
         assert len(p["series"]) == len(p["stale"]) == 24
         assert all(len(hour) == 400 for hour in p["stale"])
+        assert len(p["age"]) == 400 and min(p["age"]) >= 0
         # a page is up to date right after it was crawled
         assert all(hour[i] == "0" for hour, idx in zip(p["stale"], p["crawled"]) for i in idx)
         assert p["metrics"]["crawls"] == 24 * 20

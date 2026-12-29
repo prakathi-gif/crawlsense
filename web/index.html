@@ -10,7 +10,7 @@
 </head>
 <body>
 <header>
-  <h1>CrawlSense</h1>
+  <h1><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2v28M4 9l24 14M4 23L28 9M16 7q4 4 7.800 4.500q-1.600 4.500 0 9q-4 .5-7.800 4.500q-4-4-7.800-4.500q1.600-4.500 0-9q4-.5 7.800-4.500"/><circle cx="16" cy="16" r="3.600"/></svg>CrawlSense</h1>
   <nav aria-label="Sections">
     <a href="#overview"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 11l7-7 7 7M5 9v8h10V9"/></svg>Overview</a>
     <a href="#arena"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 17V9M10 17V3M16 17v-6"/></svg>Arena</a>
@@ -22,6 +22,7 @@
     <a href="#pages"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2a8 8 0 100 16 8 8 0 000-16M2 10h16M10 2c5 5 5 11 0 16M10 2c-5 5-5 11 0 16"/></svg>My pages</a>
     <a href="#about"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2a8 8 0 100 16 8 8 0 000-16M10 9v5M10 6v.5"/></svg>How it works</a>
   </nav>
+  <button type="button" id="present">Present</button>
   <button type="button" id="theme">Dark theme</button>
 </header>
 <p id="error" role="alert" hidden></p>
@@ -43,18 +44,12 @@
     <input id="ovScrub" type="range" min="0" max="167" value="0" aria-label="Hour shown">
     <ul class="legend">
       <li><i class="d-fresh"></i>Copy up to date</li><li><i class="d-stale"></i>Copy out of date</li>
-      <li><i class="d-ring"></i>Being crawled</li>
-      <li class="hint">Each cluster is a website, each dot one page. Bigger dots matter more.</li>
+      <li class="hint">The crawler sits in the middle, with the freshness so far, weighted by importance. Pages drift outwards as their copy ages, and are pulled back in when crawled. Bigger dots matter more.</li>
     </ul>
   </div>
   <div class="tiles" id="tiles"></div>
-  <div class="two">
-    <div class="panel">
-      <h3>Crawls saved for the same freshness</h3>
-      <p class="note">Weighted by page importance, averaged over the budgets tested.</p>
-      <div id="ovSavings" class="bars wide"></div>
-      <p class="but" id="ovBut"></p>
-    </div>
+  <div class="mix">
+    <a class="shout" href="#real"><b id="ovBig"></b><span id="ovReal"></span><em>See the real test</em></a>
     <div class="panel">
       <h3>Budget planner</h3>
       <label class="slider"><span>I want this much of my collection up to date <output id="targetOut"></output></span>
@@ -63,14 +58,12 @@
       <div id="planner" class="bars wide"></div>
     </div>
   </div>
-  <p class="but" id="ovReal"></p>
-  <h3 class="big">Explore</h3>
-  <ul class="links">
-    <li><a href="#arena"><b>Arena</b>Race all six schedulers on the same pages</a></li>
-    <li><a href="#live"><b>Live crawl</b>Follow one week, hour by hour</a></li>
-    <li><a href="#lab"><b>Decision lab</b>Ask the DQN about a page you make up</a></li>
-    <li><a href="#pages"><b>My pages</b>Track real websites of your own</a></li>
-  </ul>
+  <div class="panel">
+    <h3>Crawls saved for the same freshness</h3>
+    <p class="note">In the simulator, weighted by page importance, averaged over the budgets tested.</p>
+    <div id="ovSavings" class="bars wide"></div>
+    <p class="but" id="ovBut"></p>
+  </div>
 </section>
 
 <section id="arena" hidden>
@@ -87,7 +80,7 @@
     <output id="arHourOut"></output>
   </div>
   <div class="hero slim"><div class="fields six" id="arFields"></div>
-    <ul class="legend"><li><i class="d-fresh"></i>Copy up to date</li><li><i class="d-stale"></i>Copy out of date</li><li><i class="d-ring"></i>Being crawled</li></ul></div>
+    <ul class="legend"><li><i class="d-fresh"></i>Copy up to date</li><li><i class="d-stale"></i>Copy out of date</li><li class="hint">The further out a page sits, the longer since it was crawled. Every scheduler weaves its own shape.</li></ul></div>
   <div class="two">
     <div class="panel"><h3>Standings</h3>
       <p class="note">Average freshness so far, weighted by importance.</p>
@@ -284,6 +277,12 @@
   <p>The models learned in a simulator with steady, bursty and periodic pages. They were also tested on real Wikipedia edits (see <a href="#real">Real test</a>). Other kinds of website may behave differently, so record your own pages and replay them before relying on the results.</p>
 </section>
 </main>
+<div id="tour" role="dialog" aria-label="Presentation" hidden>
+  <p id="tourText" aria-live="polite"></p>
+  <div><span id="tourDots"></span>
+    <button type="button" id="tourBack">Back</button><button type="button" id="tourNext">Next</button>
+    <button type="button" id="tourEnd">End</button></div>
+</div>
 <script src="app.js"></script>
 <script src="dashboards.js"></script>
 </body>
